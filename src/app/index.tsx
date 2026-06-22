@@ -1,98 +1,107 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { ScreenContainer } from '@/components/ScreenContainer';
+import { Colors, Spacing } from '@/constants/theme';
+import type { JourneyStage } from '@/config/appConfig';
+import { useAuthStore } from '@/state/authStore';
+import { useJourneyStore } from '@/state/journeyStore';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+const STAGE_ROUTE: Record<JourneyStage, string> = {
+  FORM: '/form',
+  POLLING: '/polling',
+  OFFERS: '/offers',
+  AA_PENDING: '/offers',
+  HOSTED: '/offer-detail',
+  IN_PROGRESS: '/in-progress',
+};
+
+const STAGE_LABEL: Record<JourneyStage, string> = {
+  FORM: 'Borrower details form',
+  POLLING: 'Fetching offers',
+  OFFERS: 'Offers',
+  AA_PENDING: 'Offers (more pending via Account Aggregator)',
+  HOSTED: 'Offer detail / hosted handoff',
+  IN_PROGRESS: 'Loan in progress',
+};
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const email = useAuthStore((s) => s.email);
+  const borrowerProviderId = useAuthStore((s) => s.borrowerProviderId);
+  const logout = useAuthStore((s) => s.logout);
+  const stage = useJourneyStore((s) => s.stage);
+  const hydrateJourney = useJourneyStore((s) => s.hydrate);
+  const resetJourney = useJourneyStore((s) => s.reset);
+
+  const handleStartNew = async () => {
+    await resetJourney();
+    router.push('/form');
+  };
+
+  const handleResume = () => {
+    if (stage) router.push(STAGE_ROUTE[stage] as never);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    await hydrateJourney(null);
+    router.replace('/login');
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <ScreenContainer>
+      <Text style={styles.welcome}>Welcome, {email}</Text>
+      <View style={styles.card}>
+        <Text style={styles.cardLabel}>Borrower Provider ID</Text>
+        <Text style={styles.cardValue}>{borrowerProviderId}</Text>
+      </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+      {stage ? (
+        <View style={styles.resumeCard}>
+          <Text style={styles.cardLabel}>In-progress journey</Text>
+          <Text style={styles.cardValue}>{STAGE_LABEL[stage]}</Text>
+          <View style={styles.spacer} />
+          <PrimaryButton title="Continue" onPress={handleResume} />
+        </View>
+      ) : null}
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+      <View style={styles.spacer} />
+      <PrimaryButton
+        title={stage ? 'Start a New Application' : 'Start Application'}
+        onPress={handleStartNew}
+        variant={stage ? 'secondary' : 'primary'}
+      />
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      <View style={styles.spacer} />
+      <PrimaryButton title="Settings" onPress={() => router.push('/settings')} variant="secondary" />
+
+      <View style={styles.spacer} />
+      <PrimaryButton title="Log out" onPress={handleLogout} variant="danger" />
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+  welcome: { fontSize: 20, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+  resumeCard: {
+    backgroundColor: '#EAF3FD',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  cardLabel: { fontSize: 12, color: Colors.textSecondary, marginBottom: Spacing.xs },
+  cardValue: { fontSize: 14, fontWeight: '600', color: Colors.text },
+  spacer: { height: Spacing.md },
 });
